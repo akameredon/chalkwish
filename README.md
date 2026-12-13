@@ -1,14 +1,21 @@
-# Chalkwish
+# ChalkWish (working name)
+Teachers post a short video wish; anyone can give. Platform fee: 0%.
 
-Chalkwish is a Node.js application for teacher wish campaigns and community giving.
+## Try it on your computer (no money moves)
+Node 22.13 or newer.
 
-## Source bundle
+    npm install
+    npm run demo      # http://localhost:3000 ; admin: /admin, password demo-admin-password
 
-The project source was supplied as `chalkwish.zip` during setup. Extract the archive contents into the repository root to work with the full application.
+Flow: sign up as a teacher, post a wish, approve teacher then wish in /admin, give from the home page.
 
-## Runtime
+## Go live
+1. Create a Paystack business account and confirm with Paystack that a donation platform using subaccounts is allowed.
+2. Copy .env.example, fill it in, and load it: `node --env-file=.env src/server.js`.
+3. In Paystack, set the webhook URL to https://yourdomain.com/webhooks/paystack.
+4. Run behind HTTPS with PM2, one instance. Back up DATA_DIR (database, videos, ID files); keep it outside the web root.
+5. Test with sk_test keys first, then make one small real gift and check it reaches the teacher's bank.
 
-- Node.js 22.13 or newer
-- npm
-
-See the project source bundle's README and `.env.example` for setup instructions. Do not commit real credentials or production secrets.
+## Not built yet
+Password reset, email notifications, automatic video length check (size is capped at 50MB),
+video compression, a data-deletion screen (delete on request by hand).

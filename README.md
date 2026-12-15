@@ -1,21 +1,19 @@
-# ChalkWish (working name)
-Teachers post a short video wish; anyone can give. Platform fee: 0%.
+# ChalkWish deployment configuration
 
-## Try it on your computer (no money moves)
-Node 22.13 or newer.
+ChalkWish production data must live in the existing Supabase project. Local SQLite is not a production data store.
 
-    npm install
-    npm run demo      # http://localhost:3000 ; admin: /admin, password demo-admin-password
+Required Vercel environment variables:
+- `SUPABASE_URL`: the project's HTTPS URL.
+- `SUPABASE_SECRET_KEY`: the server-only Supabase secret key. Never prefix it with `NEXT_PUBLIC_`, expose it in HTML, or commit it.
+- `PAYSTACK_SECRET_KEY`: Paystack secret key.
+- `ADMIN_PASSWORD`: at least 12 characters.
+- `SESSION_SECRET`: at least 32 characters.
+- `BASE_URL`: the public HTTPS ChalkWish URL.
+- `DEMO_MODE=false`.
 
-Flow: sign up as a teacher, post a wish, approve teacher then wish in /admin, give from the home page.
+The Supabase schema already deployed for project `ligkirecuxymqotcoube` is authoritative:
+`teachers`, `wishes`, `gifts`, `reports`, `wish_delivery_claims`, and `gift_fulfillments`.
 
-## Go live
-1. Create a Paystack business account and confirm with Paystack that a donation platform using subaccounts is allowed.
-2. Copy .env.example, fill it in, and load it: `node --env-file=.env src/server.js`.
-3. In Paystack, set the webhook URL to https://yourdomain.com/webhooks/paystack.
-4. Run behind HTTPS with PM2, one instance. Back up DATA_DIR (database, videos, ID files); keep it outside the web root.
-5. Test with sk_test keys first, then make one small real gift and check it reaches the teacher's bank.
+The Supabase adapter in `src/supabase.js` is server-only and uses the secret key for database and Storage requests. Never import it from browser code. Because the secret key bypasses RLS, every route must enforce its own session/role authorization before calling write methods. Public reads must explicitly select only safe columns; never return teacher bank details, proof paths, or private delivery addresses.
 
-## Not built yet
-Password reset, email notifications, automatic video length check (size is capped at 50MB),
-video compression, a data-deletion screen (delete on request by hand).
+Do not deploy until the Express routes have been migrated from the legacy SQLite calls to this adapter and the end-to-end tests pass.

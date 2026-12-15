@@ -11,6 +11,8 @@ export function loadConfig(overrides = {}) {
     demo: env.DEMO_MODE === 'true',
     production: env.NODE_ENV === 'production',
     paystackKey: env.PAYSTACK_SECRET_KEY || '',
+    supabaseUrl: env.SUPABASE_URL || '',
+    supabaseSecretKey: env.SUPABASE_SECRET_KEY || env.SUPABASE_SECRET_KEY_VALUE || '',
     adminPassword: env.ADMIN_PASSWORD || '',
     sessionSecret: env.SESSION_SECRET || '',
     ...overrides,
@@ -19,6 +21,9 @@ export function loadConfig(overrides = {}) {
   if (c.sessionSecret.length < 32) throw new Error('SESSION_SECRET must be at least 32 characters');
   if (c.adminPassword.length < 12) throw new Error('ADMIN_PASSWORD must be at least 12 characters');
   if (!c.demo && !c.paystackKey) throw new Error('PAYSTACK_SECRET_KEY is required (or set DEMO_MODE=true)');
+  if (!c.demo && (!c.supabaseUrl || !c.supabaseSecretKey)) {
+    throw new Error('SUPABASE_URL and SUPABASE_SECRET_KEY are required; SQLite is not supported');
+  }
   if (c.production && !c.baseUrl.startsWith('https://')) throw new Error('BASE_URL must be https in production');
   return c;
 }

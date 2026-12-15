@@ -16,28 +16,34 @@ export function safeEqual(a, b) {
 
 const hmac = (secret, v) => crypto.createHmac('sha256', secret).update(v).digest('base64url');
 
-// Signed, expiring cookie session. Every visitor gets one so forms can carry a CSRF token.
+// Signed, expiring cookie session. No express-session or cookie-parser dependency.
 export function sessions(secret, secure) {
   return (req, res, next) => {
-    const raw = /(?:^|;\s*)cw=([^;]+)/.exec(req.headers.cookie || '')?.[1] || '';
+    const raw = /(?:^|;\\s*)cw=([^;]+)/.exec(req.headers.cookie || '')?.[1] || '';
     const [body, sig] = raw.split('.');
-    let s = null;
+    let session = null;
     if (body && sig && safeEqual(sig, hmac(secret, body))) {
-      const parsed = JSON.parse(Buffer.from(body, 'base64url'));
-      if (parsed.exp > Date.now()) s = parsed;
+      try {
+        const parsed = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+        if (parsed.exp > Date.now()) session = parsed;
+      } catch { /* malformed cookies are treated as anonymous */ }
     }
-    const save = (data) => {
-      const b = Buffer.from(JSON.stringify({ ...data, exp: Date.now() + 7 * 864e5 })).toString('base64url');
-      res.cookie('cw', `${b}.${hmac(secret, b)}`, { httpOnly: true, sameSite: 'lax', secure, maxAge: 7 * 864e5, encode: String });
-      req.session = data;
+    const writeCookie = (data, clear = false) => {
+      const payload = clear ? '' : Buffer.from(JSON.stringify({ ...data, exp: Date.now() + 7 * 864e5 })).toString('base64url');
+      const value = clear ? '' : `${payload}.${hmac(secret, payload)}`;
+      const parts = [`cw=${value}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
+      if (secure) parts.push('Secure');
+      parts.push(clear ? 'Max-Age=0' : 'Max-Age=604800');
+      res.setHeader('Set-Cookie', parts.join('; '));
+      req.session = clear ? {} : data;
     };
-    req.saveSession = save;
-    if (s) req.session = s;
-    else save({ csrf: crypto.randomBytes(18).toString('base64url') });
+    req.saveSession = (data) => writeCookie(data);
+    req.destroySession = () => { writeCookie({}, true); res.redirect('/'); };
+    if (session) req.session = session;
+    else writeCookie({ csrf: crypto.randomBytes(18).toString('base64url') });
     next();
   };
 }
-
 export function csrf(req, res, next) {
   if (safeEqual(req.body?._csrf || '', req.session.csrf)) return next();
   res.status(403).send('This form expired. Go back, reload the page and try again.');

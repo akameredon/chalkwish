@@ -24,7 +24,7 @@ export function createApp(config) {
   const page = (req, res, title, body, status = 200) =>
     res.status(status).send(layout({ title, body, session: req.session, demo: config.demo }));
   const fail = (req, res, message, status = 400) =>
-    page(req, res, 'Something needs fixing', `<div class="panel"><h2>Something needs fixing</h2><p>${esc=nope }</p><p>Use your browser’s back button to try again.</p></div>`, status);
+    page(req, res, 'Something needs fixing', `<div class="panel"><h2>Something needs fixing</h2><p>${esc(message)}</p><p>Use your browser’s back button to try again.</p></div>`, status);
 
   const WISH = `SELECT w.*, t.name teacher, t.school, t.state, t.subaccount, t.status teacher_status,
     COALESCE((SELECT SUM(amount) FROM gifts g WHERE g.wish_id=w.id AND g.status='paid'),0) raised
@@ -135,21 +135,25 @@ export function createApp(config) {
 
   app.get('/pending', teacherOnly, (req, res) => page(req, res, 'Account submitted', '<div class="panel"><p>Your details are waiting for verification. We will review your school proof and bank details.</p></div>'));
   app.get('/login', (req, res) => page(req, res, 'Teacher login', `<h1>Welcome back</h1><div class="panel">${form(req, '/login', field('Email', 'email', 'type="email" required') + field('Password', 'password', 'type="password" required'), 'Log in :)')}</div>`));
-  app.post('/login', csrf, (feq, res) => {
+  app.post('/login', csrf, (req, res) => {
     const t = one("SELECT * FROM teachers WHERE email=? AND status='verified'", (req.body.email || '').trim().toLowerCase());
     if (!t || !checkPassword(req.body.password || '', t.pass)) return fail(req, res, 'Email or password is incorrect.', 401);
     req.saveSession({ csrf: req.session.csrf, teacher: t.id });
     res.redirect('/');
   });
-  app.post('/logout', csrf, (req, res) => req.destroySession(), res.redirect('/'));
+  app.post('/logout', csrf, (req, res) => req.destroySession());
 
   app.get('/wishes/:id', (req, res) => {
     const w = liveWish(req.params.id);
     if (!w) return fail(req, res, 'That wish is not available.', 404);
-    const gifts = q('SELECT g.id, g.donor_name, g.amount, g.anonymous, g.created_at FROM gifts g WHERE g.wish_id=? AND g.status='paid' ORDER BY g.id DESC', w.id);
-    const total = gifts.reduce((a, g) => a + g.namount, 0);
-    const donations = gifts.map((g) => `<p>${esc(g.anonymous ? 'Someone kind' : g.donor_name)} gave ${naira(g.amount)}</p>`).join('')}</div>` : ''}
-<details><summary>Report this wish</summary>${form(req, `/wishes/${w.id}/report`, field('What is wrong?', 'reason', 'required maxlength="300"'), 'Send report')}</details></aside></div>`);
+    const gifts = q("SELECT id, donor_name, amount, anonymous, created FROM gifts WHERE wish_id=? AND status='paid' ORDER BY created DESC", w.id);
+    const donations = gifts.map((g) => `<p>${esc(g.anonymous ? 'Someone kind' : g.donor_name)} gave ${naira(g.amount)}</p>`).join('');
+    const methods = Array.isArray(w.allowed_fulfillment_methods) ? w.allowed_fulfillment_methods : ['platform_delivery','donor_delivery','direct_to_teacher'];
+    const methodOptions = methods.map((m) => [m, ({platform_delivery:'ChalkWish purchases and delivers',donor_delivery:'I will deliver the gift myself',direct_to_teacher:'Send money directly to the teacher'})[m] || m]);
+    page(req, res, w.title, `<a href="/">← All wishes</a><section class="hero"><p class="tag">${esc(w.category)} · ${esc(w.state)}</p><h1>${esc(w.title)}</h1><p>${esc(w.teacher)} · ${esc(w.school)}</p><p>${esc(w.story)}</p>${progress(w)}</section>
+      <div class="panel"><h2>Make this wish happen</h2>${form(req, `/wishes/${w.id}/give`, field('Your name','name','required maxlength="60"') + field('Email','email','type="email" required') + field('Amount (₦)','amount','type="number" min="500" step="1" required') + select('How should this gift be fulfilled?','fulfillment_method',methodOptions) + '<label><input type="checkbox" name="anonymous" value="1"> Give anonymously</label>', 'Continue securely')}</div>
+      <section><h2>Recent gifts</h2>${donations || '<p>Be the first to support this teacher.</p>'}</section>
+      <details><summary>Report this wish</summary>${form(req, `/wishes/${w.id}/report`, field('What is wrong?','reason','required maxlength="300"'), 'Send report')}</details>`);
   });
 
   app.post('/wishes/:id/give', limit(20, 9e5), csrf, async (req, res) => {
@@ -162,7 +166,7 @@ export function createApp(config) {
     if (!name || !/^\S+@\S+\.\S+$/.test(email || '')) return fail(req, res, 'Enter your name and a valid email.');
     if (!(amount >= MIN_GIFT && amount <= left) || left <= 0) return fail(req, res, `Give between ${naira(MIN_GIFT)} and ${naira(Math.max(left, 0)}.`);
     const reference = `cw_${crypto.randomUUID()}`;
-    run('INSERT INTO gifts (reference,wish_id,donor_name,donor_email,anonymous,amount) VALUES (?,?,?,?,?,?,?)',
+    run('INSERT INTO gifts (reference,wish_id,donor_name,donor_email,anonymous,amount) VALUES (?,?,?,?,?,?)',
       reference, w.id, name, email, req.body.anonymous ? 1 : 0, amount);
     try {
       res.redirect(303, await pay.initialize({ reference, email, amount, subaccount: w.subaccount, callback_url: `${config.baseUrl}/payment/callback` }));

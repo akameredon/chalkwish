@@ -164,7 +164,7 @@ export function createApp(config) {
     const name = req.body.name?.trim().slice(0, 60);
     const email = req.body.email?.trim();
     if (!name || !/^\S+@\S+\.\S+$/.test(email || '')) return fail(req, res, 'Enter your name and a valid email.');
-    if (!(amount >= MIN_GIFT && amount <= left) || left <= 0) return fail(req, res, `Give between ${naira(MIN_GIFT)} and ${naira(Math.max(left, 0)}.`);
+    if (!(amount >= MIN_GIFT && amount <= left) || left <= 0) return fail(req, res, `Give between ${naira(MIN_GIFT)} and ${naira(Math.max(left, 0))}.`);
     const reference = `cw_${crypto.randomUUID()}`;
     run('INSERT INTO gifts (reference,wish_id,donor_name,donor_email,anonymous,amount) VALUES (?,?,?,?,?,?)',
       reference, w.id, name, email, req.body.anonymous ? 1 : 0, amount);
